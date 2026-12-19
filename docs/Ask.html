@@ -1,0 +1,38 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>AI Clinical Companion | Reference desk</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7f5;color:#123d39;font:17px/1.55 system-ui,sans-serif}header,main,footer{width:min(1080px,91%);margin:auto}header,footer{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:22px 0;flex-wrap:wrap}header{border-bottom:1px solid #a6beb5}a{color:#096556;text-underline-offset:4px}header b{font: bold 23px Georgia}small,footer,nav{font-size:14px}main{display:grid;grid-template-columns:1fr 290px;gap:7%;padding:6vh 0}h1,h2,p{margin:0 0 18px}h1{font:normal clamp(38px,5vw,67px)/1.05 Georgia;letter-spacing:-.045em}h2{font:normal 29px Georgia}section>p{max-width:570px;color:#415f5a}form{background:white;padding:16px;border:1px solid #82aba1;border-radius:10px;box-shadow:0 6px 20px #123d3909}textarea{display:block;border:0;width:100%;font:inherit;resize:vertical;min-height:84px;color:inherit}button{font:inherit;color:inherit;cursor:pointer;background:none;border:0}form button{background:#115e52;color:white;border-radius:6px;padding:11px 22px;font-weight:600}form div{display:flex;justify-content:space-between;align-items:center;gap:10px}aside{border-left:1px solid #abc4bb;padding-left:24px}aside button{display:block;text-align:left;width:100%;padding:14px 0;border-top:1px solid #bdd2cc}aside button:hover,aside button:focus{color:#006350;text-decoration:underline}article{margin-top:24px;border-left:4px solid #d68245;background:#fff;padding:22px}article p{white-space:pre-wrap}article small{display:block;margin-bottom:8px}footer{border-top:1px solid #abc4bb}summary{cursor:pointer;font-weight:600}details{margin:22px 0}details button{padding:7px 11px;margin:5px 3px;background:#dfeee8;border-radius:6px;font-size:15px}button:disabled{opacity:.6}label{display:block;font-weight:650;margin:28px 0 8px}
+@media(max-width:760px){main{display:block}aside{border:0;padding:24px 0}header{gap:5px}form div{flex-wrap:wrap}header b{font-size:21px}}
+</style>
+<header><b>AI Clinical Companion</b><nav><a href="https://github.com/akashshukla-github/AI-CLINICAL-COMPANION/blob/main/docs/Project_Report.pdf">Project report</a>　<a href="https://github.com/akashshukla-github/AI-CLINICAL-COMPANION">Source code</a></nav></header>
+<main><section><h1>Blood &amp; immunity<br>reference desk</h1><p>Search eight short notes based on MedlinePlus. Questions stay in your browser. This edition uses keyword lookup without a language model.</p>
+<label for="q">Ask a general question</label><form><textarea id="q" required maxlength="300" placeholder="What carries oxygen in blood?"></textarea><div><small>Educational use only</small><button>Find answer</button></div></form>
+<div id="result" role="status"></div><details><summary>Browse all eight topics</summary><div id="topics"></div></details></section><aside><h2>Try a question</h2><div id="examples"></div><p><small>Use fictional questions only. This tool cannot interpret personal results, recommend treatment or handle emergencies.</small></p></aside></main>
+<footer>Samrat Ashok Technological Institute, Vidisha · B.Tech team capstone <small>Browser edition</small></footer>
+<script>
+const notes=[
+['Red blood cells','red blood cell|red cells|rbc|oxygen','Red blood cells transport oxygen from the lungs to tissues throughout the body.'],
+['White blood cells','white blood cell|wbc|white cells|fight infection','White blood cells form part of the immune system and help fight infections.'],
+['Platelets','platelet|clot','Platelets help form clots that limit bleeding when a blood vessel is injured.'],
+['Plasma','plasma|liquid part','Plasma is the liquid portion of blood. It contains water, proteins and dissolved salts.'],
+['Bone marrow','bone marrow|blood cells made|makes blood cells','The soft tissue inside bones produces new blood cells.'],
+['Antibodies','antibod|antigen','An antibody is a protein made by the immune system. It recognizes a specific target called an antigen.','ency/article/002223.htm'],
+['Complete blood count','cbc|complete blood count','A complete blood count measures several components of blood, including counts of red cells, white cells and platelets.','lab-tests/complete-blood-count-cbc/'],
+['Blood composition','blood composition|blood made|blood contain|what is blood|components of blood','Blood contains plasma, red and white blood cells, and platelets.']];
+function lookup(question){
+ const s=question.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+ return notes.filter(n=>n[1].split('|').some(k=>new RegExp('\\b'+k+'[a-z]*\\b').test(s))).slice(0,2)
+}
+const q=document.querySelector('#q'),out=document.querySelector('#result');
+function show(){
+ const hits=lookup(q.value);out.replaceChildren();
+ for(const [title,,answer,path] of hits){
+ const item=document.createElement('article');item.innerHTML='<small>Matching reference note</small><h2></h2><p></p><a target="_blank" rel="noopener noreferrer">Read source on MedlinePlus</a>';
+ item.querySelector('h2').textContent=title;item.querySelector('p').textContent=answer;item.querySelector('a').href='https://medlineplus.gov/'+(path||'blood.html');out.append(item)}
+ if(!hits.length)out.textContent='No matching reference. Choose a topic below or try a sample question.';
+ out.scrollIntoView({block:'nearest'})
+}
+document.querySelector('form').onsubmit=e=>{e.preventDefault();show()};
+function choice(id,label){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{q.value=label;show()};document.getElementById(id).append(b)}
+notes.forEach(n=>choice('topics',n[0]));
+['What is an antibody?','Where are blood cells made?','What do platelets do?','What does a CBC measure?'].forEach(x=>choice('examples',x))
+</script></html>
