@@ -28,3 +28,8 @@ def index_name() -> str:
 
 def model_id() -> str:
     return os.getenv("HF_MODEL_ID", "").strip() or DEFAULT_MODEL_ID
+
+
+def index_namespace() -> str | None:
+    """An unset namespace retains compatibility with the original index."""
+    return os.getenv("PINECONE_NAMESPACE", "").strip() or None

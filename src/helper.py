@@ -1,11 +1,15 @@
-from langchain_community.document_loaders import PyPDFLoader, DirectoryLoader          #
+from langchain_community.document_loaders import DirectoryLoader, PyPDFLoader
 
-from langchain_text_splitters import RecursiveCharacterTextSplitter             #
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-from typing import List       # 
+from typing import List 
 
-from langchain_core.documents import Document             #
+from langchain_core.documents import Document
 
+
+
+EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+EMBEDDING_DIMENSION = 384
 
 
 def load_pdf_files(data):
@@ -57,12 +61,7 @@ def download_embeddings():
     """
     from langchain_huggingface import HuggingFaceEmbeddings
 
-    model_name = "sentence-transformers/all-MiniLM-L6-v2"
-    embeddings = HuggingFaceEmbeddings(
-        model_name=model_name,
-    
-    )
-    return embeddings
+    return HuggingFaceEmbeddings(model_name=EMBEDDING_MODEL)
 
 
 

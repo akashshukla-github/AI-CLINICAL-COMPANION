@@ -2,7 +2,7 @@
 
 from pathlib import PurePosixPath
 
-from src.config import index_name, model_id, require_env
+from src.config import index_name, index_namespace, model_id, require_env
 
 NO_EVIDENCE_ANSWER = (
     "I cannot answer reliably from the available reference material. "
@@ -70,6 +70,7 @@ def build_rag_chain():
 
     docsearch = PineconeVectorStore.from_existing_index(
         index_name=index_name(),
+        namespace=index_namespace(),
         embedding=download_embeddings(),
     )
     retriever = docsearch.as_retriever(search_type="similarity", search_kwargs={"k": 3})
