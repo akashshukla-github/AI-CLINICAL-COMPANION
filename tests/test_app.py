@@ -1,11 +1,11 @@
-"""Offline tests for the capstone's HTTP interface (no live AI credentials)."""
+"""Offline tests for the project's HTTP interface (no live AI credentials)."""
 
 import unittest
 from unittest.mock import Mock
 from app import create_app, MAX_QUESTION_LENGTH
 
 
-class CapstoneTests(unittest.TestCase):
+class MajorProjectTests(unittest.TestCase):
     def setUp(self):
         self.chain = Mock()
         self.chain.invoke.return_value = {"answer": "Synthetic test output."}

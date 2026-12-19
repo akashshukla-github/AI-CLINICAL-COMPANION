@@ -1,4 +1,4 @@
-"""Flask interface for the capstone's original RAG pipeline."""
+"""Flask interface for the project's original RAG pipeline."""
 
 import os
 from threading import Lock

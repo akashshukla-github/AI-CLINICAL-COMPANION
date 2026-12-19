@@ -1,0 +1,183 @@
+% Compile twice with XeLaTeX.
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec,amsmath,amssymb,geometry,booktabs,array,fancyhdr,tikz}
+\usepackage[hidelinks]{hyperref}
+\geometry{left=31mm,right=23mm,top=28mm,bottom=26mm,headheight=15pt}
+\IfFontExistsTF{Arial}{\setmainfont{Arial}}{\setmainfont{Liberation Sans}}
+\hypersetup{pdftitle={AI Clinical Companion — B.Tech Major Project},pdfauthor={Bhavika Nikaju, Akash Shukla, Ronit Singh Rathor, Yuvraj Singh Tomar}}
+\setlength{\parindent}{0pt}\setlength{\parskip}{6pt}
+\linespread{1.17}\raggedbottom
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small AI Clinical Companion}\fancyhead[R]{\small B.Tech Major Project}
+\fancyfoot[L]{\small Samrat Ashok Technological Institute, Vidisha}\fancyfoot[R]{\small\thepage}
+\renewcommand{\footrulewidth}{.4pt}
+\renewcommand{\arraystretch}{1.32}
+\newcommand{\topic}[1]{\subsection*{#1}}
+\newcommand{\link}[2]{\href{#1}{\underline{#2}}}
+\begin{document}
+\begin{titlepage}
+\centering
+\vspace*{7mm}
+{\large\bfseries SAMRAT ASHOK TECHNOLOGICAL INSTITUTE}\\[5pt]
+{\large Vidisha, Madhya Pradesh, India}\\[10pt]
+Artificial Intelligence and Data Science
+\vfill
+{\large B.TECH MAJOR PROJECT REPORT}\par
+\vspace{5mm}\hrule height 1pt\vspace{9mm}
+{\fontsize{31}{38}\selectfont\bfseries AI Clinical Companion\par}
+\vspace{3mm}
+{\large Retrieval-Augmented Question Answering\\[3pt] over Medical Reference Documents\par}
+\vspace{9mm}\hrule height 1pt
+\vfill
+Submitted in partial fulfilment of the requirements for the degree of\\[7pt]
+{\large\bfseries Bachelor of Technology}\\[4pt]
+in Artificial Intelligence and Data Science
+\vfill
+{\large\bfseries Submitted by}\par\vspace{3mm}
+{\large Bhavika Nikaju\\[5pt] Akash Shukla\\[5pt] Ronit Singh Rathor\\[5pt] Yuvraj Singh Tomar\par}
+\vfill
+{\large 2026}
+\end{titlepage}
+\pagenumbering{roman}
+\section*{Abstract}
+A reader may know that blood carries oxygen without knowing the term “red blood cell.” This project investigates how a question written in everyday language can retrieve related passages from a medical reference collection. A Flask application connects a sentence encoder, a vector index and a hosted language model.
+
+The indexing program divides PDF text into overlapping passages and maps each passage to a 384-dimensional vector. For each question, the application retrieves three passages by cosine similarity. It supplies the selected text and question to Llama 3.1 through a hosted inference service. A separate browser demonstration provides source-linked definitions for eight topics without service credentials.
+
+Nine offline application tests passed with a simulated retrieval chain. These checks cover input handling, service failures and response formatting. Live retrieval accuracy, answer grounding and clinical validity remain unmeasured. The intended use is educational exploration of reference documents.
+
+\textbf{Keywords}\quad Sentence embeddings, cosine similarity, retrieval-augmented generation.
+\vspace{7mm}
+\tableofcontents
+\clearpage\pagenumbering{arabic}
+\section{Problem statement and system design}
+A literal search for “What carries oxygen?” may miss a passage describing transport by erythrocytes. Conversely, a passage containing “oxygen” may discuss another subject. The engineering problem is to locate useful passages and explain them without introducing unsupported details.
+
+Retrieval-augmented generation (RAG) separates passage selection from answer composition [1]. The collection can change independently of the language model. The model's parameters remain fixed during question answering.
+\begin{center}
+\begin{tikzpicture}[box/.style={draw,minimum width=3.9cm,minimum height=.92cm,align=center,font=\small},>=stealth]
+\node at (2,0) {\bfseries Document ingestion};
+\node at (10,0) {\bfseries Question answering};
+\foreach \a/\b/\i in {PDF pages/Question from Flask/1,Overlapping chunks/Question embedding/2,Passage embeddings/Top three passages/3,Pinecone index/Prompt and Llama 3.1/4}{
+\node[box] (a\i) at (2,-1.4*\i) {\a};
+\node[box] (b\i) at (10,-1.4*\i) {\b};}
+\foreach \i/\j in {1/2,2/3,3/4}{\draw[->] (a\i)--(a\j);\draw[->] (b\i)--(b\j);}
+\draw[->] (a4.east) -- (6,-5.6) -- (6,-4.2) -- (b3.west);
+\node[font=\footnotesize,align=center] at (6,-3.6) {Cosine\\search};
+\node[box] (ans) at (10,-7) {Plain-text response};\draw[->] (b4)--(ans);
+\end{tikzpicture}
+\par\small\textbf{Figure 1.} The two execution paths share a vector index.
+\end{center}
+\topic{Scope and assumptions}
+The original repository contains Volume 1 (A–B) of the \emph{Gale Encyclopedia of Medicine}. Its alphabetical range limits coverage. Document permissions and currency require review before reuse. The browser demonstration uses separate summaries based on MedlinePlus [3–5].
+
+The application supports general educational questions. It has no validated role in diagnosis, medication selection, triage or patient care. Each question stands alone, so a follow-up that depends on earlier messages may be ambiguous.
+\clearpage\section{Document preparation and indexing}
+\topic{Extraction and metadata}
+The function \texttt{load\_pdf\_files} in \texttt{src/helper.py} uses a directory loader and a PDF page loader. Each document carries text and metadata. The project retains the source name but discards the page number. As a result, the original pipeline cannot reliably trace individual claims to a page.
+\topic{Chunk boundaries}
+A recursive character splitter divides each page into smaller passages. Its length function counts characters. For an ideal window of length \(L=500\) with overlap \(O=20\), the distance \(S\) between consecutive starts is
+\begin{equation}
+ S=L-O=500-20=480\ \text{characters}.
+\end{equation}
+\begin{center}
+\begin{tikzpicture}[x=.0088cm,y=1cm]
+\foreach \x/\y/\n/\e in {0/0/1/500,480/-1/2/980,960/-2/3/1460}{
+\draw (\x,\y) rectangle ++(500,.75);
+\node[font=\small] at (\x+250,\y+.375) {Chunk \n\quad $[\x,\e)$};}
+\foreach \x/\y in {480/0,960/-1}{\fill (\x,\y) rectangle ++(20,.75);\fill (\x,\y-1) rectangle ++(20,.75);}
+\end{tikzpicture}
+\par\small\textbf{Figure 2.} Black strips mark repeated characters in adjacent windows.
+\end{center}
+For a nonempty text of length \(N\), a fixed-window implementation would require
+\begin{equation}
+ C(N)=1+\left\lceil\frac{\max(0,N-L)}{L-O}\right\rceil .
+\end{equation}
+For \(N=1460\), this gives three chunks. The recursive splitter prefers natural separators, so the actual lengths, overlaps and count may differ.
+\topic{Index construction}
+The MiniLM encoder [2] maps passage \(d_i\) to a vector \(\mathbf{v}_i=f(d_i)\in\mathbb{R}^{384}\). The ingestion script creates the \texttt{medical-chatbot} index if needed and stores vectors with their text. Repeating ingestion can create duplicate records because the original script does not assign stable identifiers.
+\clearpage\section{Retrieval and answer generation}
+\topic{Similarity measure}
+For a question \(Q\), let \(\mathbf{q}=f(Q)\). Both paths use the same encoder. For nonzero vectors, the similarity of the question to passage \(i\) is
+\begin{equation}
+ s_i=\frac{\mathbf{q}^{\mathsf T}\mathbf{v}_i}
+ {\lVert\mathbf{q}\rVert_2\lVert\mathbf{v}_i\rVert_2}
+ =\frac{\sum_{j=1}^{384}q_jv_{ij}}
+ {\sqrt{\sum_{j=1}^{384}q_j^2}\sqrt{\sum_{j=1}^{384}v_{ij}^2}} .
+\end{equation}
+The score lies in \([-1,1]\). Vectors pointing in the same direction have score \(1\). Orthogonal vectors have score \(0\). A score does not express the probability that an answer is correct.
+\topic{Worked ranking example}
+Consider a two-dimensional illustration with \(\mathbf{q}=(1,0)\). The following values demonstrate the calculation using invented vectors.
+\begin{center}
+\begin{tabular}{@{}lccc@{}}\toprule
+\textbf{Passage}&\textbf{Vector}&\textbf{Cosine score}&\textbf{Rank}\\\midrule
+A & \((3,4)\) & \(3/5=0.60\) & 2\\
+B & \((0,2)\) & \(0/2=0.00\) & 3\\
+C & \((4,3)\) & \(4/5=0.80\) & 1\\
+D & \((-1,0)\) & \(-1/1=-1.00\) & 4\\\bottomrule
+\end{tabular}
+\par\small\textbf{Table 1.} Illustrative ranking for four passages.
+\end{center}
+For passage C, the dot product is \(4\), and the two lengths are \(1\) and \(5\). The three selected passages are therefore C, A and B. Even the zero-score result enters the selected set because there is no minimum similarity threshold.
+\topic{Prompt construction}
+LangChain combines the three passages with the system instructions and sends the question as a human message. The configured temperature is \(0.3\) and the generation limit is \(512\) new tokens. The prompt asks the model to acknowledge insufficient information. Compliance needs independent evaluation.
+\clearpage\section{Application and user workflow}
+\topic{Full application}
+The Flask homepage opens before the external services initialize. The first valid question initializes the retrieval chain. A lock prevents simultaneous initialization within one process. Later requests reuse the chain.
+\begin{enumerate}
+\item Create a Python virtual environment and install the packages in \texttt{requirements.txt}. Copy \texttt{.env.example} to \texttt{.env} and configure Pinecone and Hugging Face access locally.
+\item For a fresh development index, place authorized PDFs in \texttt{data/} and run \texttt{python -m src.store\_index} from the repository root.
+\item Run \texttt{python app.py} and open \url{http://127.0.0.1:8080}. Type a general question in the bottom field and select \textbf{Send question}.
+\end{enumerate}
+\topic{Browser reference desk}
+Open \texttt{docs/Ask.html} or run the single cell in \texttt{Reference\_Desk.ipynb}. Type a question under \textbf{Ask a general question} and select \textbf{Find answer}. This edition searches eight notes by keyword and returns up to two matches in collection order.
+\begin{center}
+\begin{tabular}{@{}p{.43\linewidth}p{.51\linewidth}@{}}\toprule
+\textbf{Example input}&\textbf{Browser observation}\\\midrule
+What carries oxygen in blood? & The term “oxygen” retrieves the red blood cell note and a source link.\\
+What is an antibody? & The antibody entry appears with its reference.\\
+Who won the football match? & The desk reports no match and offers the list of topics.\\\bottomrule
+\end{tabular}
+\par\small\textbf{Table 2.} Reference desk examples.
+\end{center}
+\topic{Privacy and limitations}
+The browser lookup runs locally. The full application sends data to external services. Only fictional, non-identifying questions should be used. Clearing the visible conversation cannot remove data already sent to a provider.
+\clearpage\section{Verification and evaluation}
+\topic{Functional test procedure}
+The Flask test client uses an injected, simulated chain. This isolates the request handler from network availability. Run \texttt{python -m unittest discover -s tests -v} from the repository root to reproduce the nine tests.
+\begin{center}
+\begin{tabular}{@{}p{.27\linewidth}p{.48\linewidth}r@{}}\toprule
+\textbf{Test group}&\textbf{Behaviour checked}&\textbf{Passed}\\\midrule
+Initialization & Homepage, chain reuse and retry after an initialization failure & \(3/3\)\\
+Request validation & Empty, long and oversized requests and unsupported GET requests & \(2/2\)\\
+Response handling & Valid response, untrusted markup, empty output and provider failure & \(4/4\)\\\midrule
+\textbf{Total}&\textbf{Offline Flask tests}&\(\mathbf{9/9}\)\\\bottomrule
+\end{tabular}
+\par\small\textbf{Table 3.} Offline test results by responsibility.
+\end{center}
+The separate browser check found the expected note for all eight topic titles. A title lookup is a narrow test. It gives no evidence of performance on an unfamiliar paraphrase or an ambiguous question.
+\topic{Proposed retrieval evaluation}
+For each answerable question \(i\), let \(R_i\) contain the relevant passage identifiers assigned by a reviewer. Let \(T_i\) contain the three passages retrieved by the system. For \(M\) questions, a suitable first metric is
+\begin{equation}
+ \mathrm{HitRate@3}=\frac{1}{M}\sum_{i=1}^{M}
+ \mathbf{1}\!\left[R_i\cap T_i\ne\varnothing\right].
+\end{equation}
+This metric counts questions for which at least one relevant passage appears in the top three. A second review should compare each answer claim with the selected passages. An unsupported claim can occur even when retrieval succeeds. No live score is reported.
+\clearpage\section{Conclusion and references}
+\topic{Conclusion}
+The project connects PDF ingestion, semantic retrieval and language generation through a browser interface. The worked example shows why a fixed number of neighbours cannot guarantee sufficient evidence. The tests establish predictable request handling under simulated conditions. They leave the central empirical question open. How often does the selected text support the generated explanation?
+\topic{Further work}
+Preserving page numbers and assigning stable passage identifiers would allow a reviewer to trace answers back to the evidence. A labelled question set could then support comparisons of chunk size, overlap and retrieval depth. Questions outside the collection should be evaluated separately to measure how often the system declines to answer.
+\topic{References}
+\begin{enumerate}
+\item Lewis, P., et al. (2020). \href{https://arxiv.org/abs/2005.11401}{\emph{Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks}}. Advances in Neural Information Processing Systems, 33.
+\item Sentence Transformers. \link{https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2}{all-MiniLM-L6-v2 model card}. Hugging Face.
+\item U.S. National Library of Medicine. \link{https://medlineplus.gov/blood.html}{Blood}. MedlinePlus.
+\item U.S. National Library of Medicine. \link{https://medlineplus.gov/ency/article/002223.htm}{Antibody}. MedlinePlus Medical Encyclopedia.
+\item U.S. National Library of Medicine. \link{https://medlineplus.gov/lab-tests/complete-blood-count-cbc/}{Complete Blood Count (CBC)}. MedlinePlus.
+\item Entbappy. \link{https://github.com/entbappy/Build-a-Complete-Medical-Chatbot-with-LLMs-LangChain-Pinecone-Flask-AWS}{Medical chatbot tutorial repository}. Cited in the original project.
+\end{enumerate}
+\topic{Project materials}
+\link{https://github.com/akashshukla-github/AI-CLINICAL-COMPANION}{Project repository and contributor history}\quad
+\link{https://github.com/akashshukla-github/AI-CLINICAL-COMPANION/blob/main/docs/Project_Report.tex}{Report source}
+\end{document}

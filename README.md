@@ -4,9 +4,11 @@
 
 **Medical reference question answering with retrieval-augmented generation**
 
-B.Tech team capstone · Artificial Intelligence and Data Science · SATI Vidisha
+B.Tech Major Project · Artificial Intelligence and Data Science · Samrat Ashok Technological Institute, Vidisha
 
-**[Try the reference desk in Colab](https://colab.research.google.com/github/akashshukla-github/AI-CLINICAL-COMPANION/blob/main/Reference_Desk.ipynb)** &nbsp; · &nbsp; **[Download the browser app](https://github.com/akashshukla-github/AI-CLINICAL-COMPANION/raw/refs/heads/main/docs/Ask.html)** &nbsp; · &nbsp; **[Project report (PDF)](docs/Project_Report.pdf)** &nbsp; · &nbsp; **[Run the full app](#getting-started)**
+**Bhavika Nikaju · Akash Shukla · Ronit Singh Rathor · Yuvraj Singh Tomar**
+
+**[Try the reference desk in Colab](https://colab.research.google.com/github/akashshukla-github/AI-CLINICAL-COMPANION/blob/main/Reference_Desk.ipynb)** &nbsp; · &nbsp; **[Download the browser app](https://github.com/akashshukla-github/AI-CLINICAL-COMPANION/raw/refs/heads/main/docs/Ask.html)** &nbsp; · &nbsp; **[Project report (PDF)](docs/Project_Report.pdf)** &nbsp; · &nbsp; **[LaTeX source](docs/Project_Report.tex)** · **[Run the full app](#getting-started)**
 
 </div>
 
@@ -27,15 +29,21 @@ B.Tech team capstone · Artificial Intelligence and Data Science · SATI Vidisha
 
 ## From a question to an answer
 
-A reader may ask about oxygen transport without knowing the term *red blood cell*. The capstone explores how to find related passages even when the question and reference use different words. The model receives the retrieved passages with each question. Its weights stay fixed.
+A reader may ask about oxygen transport without knowing the term *red blood cell*. The project explores how to find related passages even when the question and reference use different words. The model receives the retrieved passages with each question. Its weights stay fixed.
 
 ![Two paths showing PDF ingestion and retrieval for a question](docs/figure1.png)
 
 **Figure 2.** During indexing, the encoder represents each passage with 384 numbers. At query time, it represents the question in the same space. The three closest passages supply context for generation.
 
+For nonzero vectors, the similarity between question $q$ and passage $d$ is
+
+$$
+\cos(q,d)=\frac{q\cdot d}{\lVert q\rVert_2\,\lVert d\rVert_2}
+$$
+
 ![Three overlapping text windows with repeated ends shaded](docs/figure2.png)
 
-**Figure 3.** With a 500-character window and 20 characters of overlap, an idealized second chunk begins at character 480. The actual splitter respects text boundaries, so overlaps can vary.
+**Figure 3.** With a 500-character window and 20 characters of overlap, an idealized second chunk begins at character $500-20=480$. The actual splitter respects text boundaries, so overlaps can vary.
 
 ## What we tested
 
@@ -139,16 +147,20 @@ AI-CLINICAL-COMPANION/
 
 ## Limitations
 
-- This is the original team capstone: page-level citations, hybrid retrieval, clinical triage, environmental personalization and closed-loop evaluation are not implemented.
+- Page-level citations, hybrid retrieval, clinical triage, environmental personalization and closed-loop evaluation are not implemented.
 - Prompt instructions are not validated medical safety controls; the model may ignore them or hallucinate.
 - Each question is processed independently; chat history is displayed in the browser but not passed to the model.
 - External services process questions or embeddings. Do not enter private, identifying or patient data. No audited privacy controls or production authentication are provided.
 - Clinical accuracy, generalization, retrieval quality, and live service compatibility have not been established.
 
+## Report source
+
+Run `xelatex Project_Report.tex` twice inside the docs folder to rebuild the report. The document uses Arial when installed and Liberation Sans otherwise. The diagrams are drawn in TikZ.
+
 ## Help and credits
 
 For setup problems, [open an issue](https://github.com/akashshukla-github/AI-CLINICAL-COMPANION/issues) with the command, Python version and a sanitized error. Leave out tokens and medical information.
 
-This is a **B.Tech team capstone**. See the repository commit history for contributors. The original README referenced the [medical chatbot tutorial repository](https://github.com/entbappy/Build-a-Complete-Medical-Chatbot-with-LLMs-LangChain-Pinecone-Flask-AWS), whose contribution is acknowledged here.
+**B.Tech Major Project** by Bhavika Nikaju · Akash Shukla · Ronit Singh Rathor · Yuvraj Singh Tomar. See the repository commit history for contributors. The original README referenced the [medical chatbot tutorial repository](https://github.com/entbappy/Build-a-Complete-Medical-Chatbot-with-LLMs-LangChain-Pinecone-Flask-AWS), whose contribution is acknowledged here.
 
 See [LICENSE](LICENSE) for the repository's code license. Third-party documents and models are subject to their own terms.
