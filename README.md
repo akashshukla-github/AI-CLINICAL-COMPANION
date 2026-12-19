@@ -1,5 +1,7 @@
 # AI Clinical Companion
 
+**B.Tech capstone team project · Retrieval-augmented generation (RAG) · Educational prototype**
+
 An educational medical-document question-answering prototype built around retrieval-augmented generation (RAG). It retrieves text from a PDF-derived Pinecone index, passes the retrieved excerpts to a Hugging Face-hosted chat model, and displays the response together with retrieved reference metadata.
 
 **Research/portfolio prototype — not a clinically validated medical device.** Do not use for diagnosis, treatment, dosing, emergencies, or identifiable patient information.
@@ -61,7 +63,7 @@ Copy `.env.example` to `.env` and provide your own Pinecone API key and Hugging 
 
 ### Build the index
 
-Only index documents you have permission to use. Place them in a local folder. For migrated data, set a fresh `PINECONE_NAMESPACE` such as `clinical-companion-v2`. Retrieval and ingestion use the same index and namespace settings.
+Only index documents you have permission to use. The example corpus has not been audited for redistribution rights. Place them in a local folder. For migrated data, set a fresh `PINECONE_NAMESPACE` such as `clinical-companion-v2`. Retrieval and ingestion use the same index and namespace settings.
 
 ```bash
 python -m src.store_index --data-dir data
@@ -115,10 +117,12 @@ tests/                  Offline automated tests
 - Prompt instructions and empty-context abstention are limited safeguards, not validated medical-content filtering. The model may hallucinate or fail to follow instructions.
 - A single reference volume does not cover all medical topics; source currency and rights require verification. The repository license does not necessarily cover third-party documents.
 - Model/provider availability, indexing with real embeddings, retrieval relevance, prompt-injection robustness, and response quality require separate live evaluation.
+- Build a synthetic question/reference benchmark; measure retrieval recall and answer grounding, and report failures as well as successes.
+- Current implementation is document question answering; symptom triage, diagnosis, and environmental personalization are not implemented. No clinical accuracy, safety or generalization metric is claimed.
 - External services process questions or embeddings. Do not submit private or identifying health information. The prototype lacks production authentication, rate limiting, and audited privacy controls.
 
 ## Acknowledgments
 
-The original repository README referenced [Build a Complete Medical Chatbot with LLMs, LangChain, Pinecone, Flask and AWS](https://github.com/entbappy/Build-a-Complete-Medical-Chatbot-with-LLMs-LangChain-Pinecone-Flask-AWS). This repository extends the existing chatbot implementation with the engineering improvements described above; credit for prior work is retained.
+This is a B.Tech team capstone; see commit history for contributors. The original repository README referenced [Build a Complete Medical Chatbot with LLMs, LangChain, Pinecone, Flask and AWS](https://github.com/entbappy/Build-a-Complete-Medical-Chatbot-with-LLMs-LangChain-Pinecone-Flask-AWS). This repository extends the existing chatbot implementation with the engineering improvements described above; credit for prior work is retained.
 
 Code license: see [LICENSE](LICENSE).
