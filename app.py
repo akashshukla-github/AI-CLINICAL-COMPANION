@@ -1,79 +1,65 @@
-from flask import Flask, render_template, jsonify, request
-from src.helper import download_embeddings
+"""HTTP interface for AI Clinical Companion."""
 
-from langchain_pinecone import PineconeVectorStore
+from threading import Lock
 
-from  langchain_huggingface import HuggingFaceEmbeddings      #
-from langchain_huggingface import HuggingFaceEndpoint, ChatHuggingFace
+from flask import Flask, Response, render_template, request
 
-from langchain_classic.chains import create_retrieval_chain
-from langchain_classic.chains.combine_documents import create_stuff_documents_chain
-from langchain_core.prompts import ChatPromptTemplate
-
-from dotenv import load_dotenv
-from src.prompt import *
-import os
-
-load_dotenv()
-
-app = Flask(__name__)
-
-PINECONE_API_KEY = os.getenv("PINECONE_API_KEY")
-HF_TOKEN = os.getenv("HF_TOKEN")
-
-os.environ["PINECONE_API_KEY"] = PINECONE_API_KEY            # type: ignore      
-os.environ["HF_TOKEN"] = HF_TOKEN                # type: ignore
+from src.qa import build_rag_chain
 
 
-embedding = download_embeddings()
-
-index_name = "medical-chatbot"
-docsearch = PineconeVectorStore.from_existing_index(
-    index_name=index_name,
-    embedding=embedding
-)            # type: ignore
+MAX_QUESTION_LENGTH = 2000
 
 
-retriever = docsearch.as_retriever(search_type="similarity", search_kwargs={"k":3})
+def create_app(chain_factory=build_rag_chain):
+    """Create the application with a replaceable RAG dependency for testing."""
+    app = Flask(__name__)
+    app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
+    chain = None
+    initialization_lock = Lock()
 
-model_id = "meta-llama/Llama-3.1-8B-Instruct"
+    def get_chain():
+        nonlocal chain
+        # Cache one initialized chain per process; failed initialization can retry.
+        with initialization_lock:
+            if chain is None:
+                chain = chain_factory()
+            return chain
 
-llm_engine = HuggingFaceEndpoint(
-    repo_id=model_id,
-    task="conversational", 
-    huggingfacehub_api_token=os.getenv("HF_TOKEN"),
-    temperature=0.3,
-    max_new_tokens=512
-) # type: ignore
+    def plain_text(message, status=200):
+        return Response(message, status=status, mimetype="text/plain")
 
-chatModel = ChatHuggingFace(llm=llm_engine)
+    @app.get("/")
+    def index():
+        return render_template("chat.html", max_question_length=MAX_QUESTION_LENGTH)
 
-prompt = ChatPromptTemplate.from_messages(
-    [
-        ("system", system_prompt),
-        ("human", "{input}"),
-    ]
-)
+    @app.post("/get")
+    def chat():
+        question = request.form.get("msg", "").strip()
+        if not question:
+            return plain_text("Please enter a question.", 400)
+        if len(question) > MAX_QUESTION_LENGTH:
+            return plain_text(f"Please limit your question to {MAX_QUESTION_LENGTH} characters.", 400)
 
+        try:
+            response = get_chain().invoke({"input": question})
+            answer = response.get("answer")
+            if not isinstance(answer, str) or not answer.strip():
+                raise ValueError("Invalid answer")
+        except Exception:
+            # Do not log questions, answers, tokens, or upstream exception contents.
+            app.logger.warning("The answer service could not complete a request.")
+            return plain_text("The answer service is unavailable. Please try again later.", 503)
 
-question_answer_chain = create_stuff_documents_chain(chatModel, prompt)
-rag_chain = create_retrieval_chain(retriever, question_answer_chain)
+        return plain_text(answer)
 
+    @app.errorhandler(413)
+    def request_too_large(_error):
+        return plain_text("The request is too large.", 413)
 
-@app.route("/get", methods=["GET", "POST"])
-def chat():
-    msg = request.form["msg"]
-    input = msg
-    print(input)
-    response = rag_chain.invoke({"input": msg})
-    print("Response : ", response["answer"])
-    return str(response["answer"])
-
-
-@app.route("/")             # type: ignore
-def index():
-    return render_template('chat.html')
+    return app
 
 
-if __name__ == '__main__':
-    app.run(host="0.0.0.0", port= 8080, debug= True)
+app = create_app()
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=8080, debug=False)
