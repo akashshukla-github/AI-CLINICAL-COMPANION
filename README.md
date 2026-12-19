@@ -2,85 +2,127 @@
 
 **B.Tech capstone team project · Retrieval-augmented generation (RAG) · Educational prototype**
 
-AI Clinical Companion explores how a language model can answer general medical-information questions using retrieved passages from a document collection, rather than relying only on the model's internal knowledge. It is a Flask web application backed by LangChain, Hugging Face and Pinecone.
+An educational medical-document question-answering prototype built around retrieval-augmented generation (RAG). It retrieves text from a PDF-derived Pinecone index, passes the retrieved excerpts to a Hugging Face-hosted chat model, and displays the response together with retrieved reference metadata.
 
-> **Not a clinical product.** This prototype has not been clinically validated. It is not intended for diagnosis, treatment decisions, emergency triage or patient care. Responses may be incomplete or incorrect. Use only non-sensitive, fictional queries when testing it.
+**Research/portfolio prototype — not a clinically validated medical device.** Do not use for diagnosis, treatment, dosing, emergencies, or identifiable patient information.
+
+## Features
+
+- PDF ingestion and recursive character-based chunking (500 characters, 20-character overlap).
+- 384-dimensional sentence embeddings using `sentence-transformers/all-MiniLM-L6-v2`.
+- Pinecone cosine similarity retrieval of the top three chunks.
+- LangChain prompt and document-combination pipeline with a configurable Hugging Face chat model (default: Llama 3.1 8B Instruct).
+- Retrieval-source labels, including page numbers when indexed metadata is available.
+- No-context abstention and educational-scope prompt instructions.
+- Flask application factory, lazy initialization, validation, graceful failure handling, and a browser interface that renders responses as text rather than HTML.
+- Offline test suite for routes, retrieval, prompt composition, metadata, and indexing using mock external services.
 
 ## Architecture
 
 ```mermaid
-flowchart LR
-    A[Authorized PDF documents] --> B[Load and split text]
-    B --> C[MiniLM embeddings]
-    C --> D[(Pinecone index)]
-    E[Flask chat interface] --> F[Similarity retrieval]
-    D --> F
-    F --> G[Retrieved context + question]
-    G --> H[Llama 3.1 via Hugging Face]
-    H --> E
+flowchart TD
+    PDF[Authorized PDF corpus] --> Loader[PDF loader]
+    Loader --> Split[Chunk text and preserve source/page]
+    Split --> Embed[MiniLM embeddings]
+    Embed --> DB[(Pinecone)]
+    UI[Flask chat UI] --> API[POST /get]
+    API --> R[Retrieve top 3 chunks]
+    R <--> DB
+    R --> C{Non-empty context?}
+    C -- No --> F[Abstain]
+    C -- Yes --> P[Question and retrieved context]
+    P --> L[Hugging Face chat model]
+    L --> A[Answer and retrieval references]
+    F --> UI
+    A --> UI
 ```
-
-| Component | Implementation |
-| --- | --- |
-| Document ingestion | PyPDFLoader / DirectoryLoader |
-| Chunking | Recursive character splitting: 500 characters, 20-character overlap |
-| Embedding model | `sentence-transformers/all-MiniLM-L6-v2` (384 dimensions) |
-| Vector store | Pinecone, cosine similarity; index name `medical-chatbot` |
-| Retrieval | Top 3 similar chunks |
-| Generator | `meta-llama/Llama-3.1-8B-Instruct` via Hugging Face endpoint |
-| Interface | Flask, HTML, CSS and JavaScript |
 
 ## Getting started
 
-The app uses external services. You need a Pinecone account and Hugging Face token with access to an inference provider serving the configured model. Availability, costs and provider permissions can vary.
-
-From a terminal:
+Use Python 3.12 in a virtual environment (the version tested in the offline suite).
 
 ```bash
 git clone https://github.com/akashshukla-github/AI-CLINICAL-COMPANION.git
 cd AI-CLINICAL-COMPANION
 python -m venv .venv
-# Linux/macOS
+# macOS/Linux:
 source .venv/bin/activate
-# On Windows PowerShell, use: .venv\Scripts\Activate.ps1
+# Windows PowerShell: .venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 ```
 
-Use a Python environment compatible with the pinned dependencies. These instructions describe the current implementation; a fresh end-to-end install has not yet been verified.
+Copy `.env.example` to `.env` and provide your own Pinecone API key and Hugging Face token. The model must be accessible through your Hugging Face inference provider/account.
 
-Copy [`.env.example`](.env.example) to `.env` and enter your own credentials. Never commit real credentials.
+| Setting | Description |
+| --- | --- |
+| `PINECONE_API_KEY` | Pinecone API credential |
+| `HF_TOKEN` | Hugging Face inference credential |
+| `PINECONE_INDEX_NAME` | Index name; default `medical-chatbot` |
+| `PINECONE_NAMESPACE` | Dedicated namespace for new ingestion; unset for legacy default-namespace retrieval |
+| `HF_MODEL_ID` | Configurable model ID; default `meta-llama/Llama-3.1-8B-Instruct` |
+
+### Build the index
+
+Only index documents you have permission to use. The example corpus has not been audited for redistribution rights. Place them in a local folder. For migrated data, set a fresh `PINECONE_NAMESPACE` such as `clinical-companion-v2`. Retrieval and ingestion use the same index and namespace settings.
 
 ```bash
-# Run from the repository root after supplying credentials and authorized PDFs.
-python -m src.store_index
+python -m src.store_index --data-dir data
+```
+
+The script checks the index dimension and similarity metric; it creates an index if necessary. Cloud services can incur charges. Stable content-derived IDs prevent duplicate identical chunks within the same namespace when re-ingesting an unchanged corpus. Changed or removed text is not automatically deleted: use a fresh namespace for changed corpora rather than mixing versions.
+
+Existing default-namespace vectors can still be queried by leaving `PINECONE_NAMESPACE` unset. Because older ingestion discarded page metadata, legacy references may display “page unavailable”; re-index with the new ingestion code to make page labels available.
+
+### Start the application
+
+```bash
 python app.py
 ```
 
-Open http://localhost:8080. Indexing writes document embeddings to your Pinecone service. Use an isolated development account/index, and only PDFs you are authorized to process. Do not repeatedly index the same collection without a plan for deduplication. The example corpus in this repository has not been audited for redistribution rights.
+Open `http://127.0.0.1:8080`. External services are initialized on the first valid question, not when the homepage loads.
+
+The endpoint `POST /get` receives a form field named `msg` and returns JSON with `answer` and `sources`. Error responses return an `error` field. Requests are stateless; the UI conversation history is not passed back to the model.
+
+## Tests
+
+The offline suite does not require API keys, live Pinecone, a model download, or medical PDFs:
+
+```bash
+python -m pip install -r requirements-test.txt
+python -m unittest discover -s tests -v
+```
+
+Tests exercise the actual Flask test client, LangChain documents and prompt chain, with fake external retrieval/generation clients. They do not establish clinical accuracy, the quality of the embedding search, or live provider compatibility.
 
 ## Repository structure
 
-| Path | Purpose |
-| --- | --- |
-| `app.py` | Flask routes and retrieval/generation chain |
-| `src/helper.py` | PDF loading, document preparation, chunking and embeddings |
-| `src/store_index.py` | Populate the Pinecone index |
-| `src/prompt.py` | Context-grounded answer prompt |
-| `templates/chat.html` / `static/style.css` | Browser interface |
-| `research/trials.ipynb` | Exploratory development notebook |
-| `requirements.txt` | Python dependencies |
+```
+app.py                  Flask application factory and routes
+src/
+  config.py             Shared environment settings
+  helper.py             PDF loading, metadata, splitting, embeddings
+  store_index.py        Explicit namespace ingestion
+  qa.py                 Retrieval, generation and reference extraction
+  prompt.py             Educational-scope prompt
+templates/chat.html     Chat page
+static/                 Browser logic and styles
+research/               Original experimental notebook
+data/                   Existing reference materials
+tests/                  Offline automated tests
+```
 
-## Engineering and evaluation roadmap
+## Limitations and next steps
 
-- Preserve document page metadata and surface citations for retrieved evidence.
-- Build an offline retrieval/answer evaluation set with synthetic questions and known references.
-- Measure retrieval recall and answer grounding; report failures, not just successful responses.
-- Add input validation, safe rendering, privacy-conscious logging and test coverage.
-- Verify dependency compatibility and external-service configuration before deployment.
-- Review corpus licenses and data handling before any public demo.
-
-No clinical accuracy, safety or generalization metric is claimed. The current code performs document question answering; symptom triage, diagnosis and environmental personalization are not implemented in this repository.
+- Retrieved references are not independently verified citations; top-k similarity is not a clinical confidence score. A non-empty context can still be irrelevant.
+- Prompt instructions and empty-context abstention are limited safeguards, not validated medical-content filtering. The model may hallucinate or fail to follow instructions.
+- A single reference volume does not cover all medical topics; source currency and rights require verification. The repository license does not necessarily cover third-party documents.
+- Model/provider availability, indexing with real embeddings, retrieval relevance, prompt-injection robustness, and response quality require separate live evaluation.
+- Build a synthetic question/reference benchmark; measure retrieval recall and answer grounding, and report failures as well as successes.
+- Current implementation is document question answering; symptom triage, diagnosis, and environmental personalization are not implemented. No clinical accuracy, safety or generalization metric is claimed.
+- External services process questions or embeddings. Do not submit private or identifying health information. The prototype lacks production authentication, rate limiting, and audited privacy controls.
 
 ## Acknowledgments
 
-This is a B.Tech team capstone. The original README referenced the [medical chatbot tutorial repository](https://github.com/entbappy/Build-a-Complete-Medical-Chatbot-with-LLMs-LangChain-Pinecone-Flask-AWS); its contribution is acknowledged here. See commit history for contributors and [LICENSE](LICENSE) for repository code licensing. Third-party models and documents are subject to their own terms.
+This is a B.Tech team capstone; see commit history for contributors. The original repository README referenced [Build a Complete Medical Chatbot with LLMs, LangChain, Pinecone, Flask and AWS](https://github.com/entbappy/Build-a-Complete-Medical-Chatbot-with-LLMs-LangChain-Pinecone-Flask-AWS). This repository extends the existing chatbot implementation with the engineering improvements described above; credit for prior work is retained.
+
+Code license: see [LICENSE](LICENSE).
