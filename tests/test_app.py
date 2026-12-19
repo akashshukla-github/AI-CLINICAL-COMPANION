@@ -21,9 +21,16 @@ class ChatTests(unittest.TestCase):
     def test_valid_question(self):
         response = self.client.post("/get", data={"msg": "  Test question?  "})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.get_data(as_text=True), "Example educational answer.")
-        self.assertEqual(response.mimetype, "text/plain")
+        self.assertEqual(response.get_json(), {"answer": "Example educational answer.", "sources": []})
+        self.assertEqual(response.mimetype, "application/json")
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
         self.chain.invoke.assert_called_once_with({"input": "Test question?"})
+
+    def test_sources_are_returned(self):
+        sources = [{"document": "reference.pdf", "page": 2}]
+        self.chain.invoke.return_value = {"answer": "Example", "sources": sources}
+        response = self.client.post("/get", data={"msg": "Question"})
+        self.assertEqual(response.get_json()["sources"], sources)
 
     def test_chain_is_reused(self):
         self.client.post("/get", data={"msg": "First question"})
@@ -68,10 +75,11 @@ class ChatTests(unittest.TestCase):
         self.assertEqual(self.client.post("/get", data={"msg": "Question"}).status_code, 200)
         self.assertEqual(self.factory.call_count, 2)
 
-    def test_llm_output_is_plain_text(self):
+    def test_llm_output_is_serialized_as_json(self):
         self.chain.invoke.return_value = {"answer": "<script>alert(1)</script>"}
         response = self.client.post("/get", data={"msg": "Question"})
-        self.assertEqual(response.mimetype, "text/plain")
+        self.assertEqual(response.get_json()["answer"], "<script>alert(1)</script>")
+        self.assertEqual(response.mimetype, "application/json")
 
 
 class ConfigTests(unittest.TestCase):

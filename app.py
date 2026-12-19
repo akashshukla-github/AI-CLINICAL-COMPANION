@@ -2,7 +2,7 @@
 
 from threading import Lock
 
-from flask import Flask, Response, render_template, request
+from flask import Flask, jsonify, render_template, request
 
 from src.qa import build_rag_chain
 
@@ -25,8 +25,14 @@ def create_app(chain_factory=build_rag_chain):
                 chain = chain_factory()
             return chain
 
-    def plain_text(message, status=200):
-        return Response(message, status=status, mimetype="text/plain")
+    def json_response(payload, status=200):
+        response = jsonify(payload)
+        response.status_code = status
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    def error(message, status):
+        return json_response({"error": message}, status)
 
     @app.get("/")
     def index():
@@ -36,25 +42,26 @@ def create_app(chain_factory=build_rag_chain):
     def chat():
         question = request.form.get("msg", "").strip()
         if not question:
-            return plain_text("Please enter a question.", 400)
+            return error("Please enter a question.", 400)
         if len(question) > MAX_QUESTION_LENGTH:
-            return plain_text(f"Please limit your question to {MAX_QUESTION_LENGTH} characters.", 400)
+            return error(f"Please limit your question to {MAX_QUESTION_LENGTH} characters.", 400)
 
         try:
             response = get_chain().invoke({"input": question})
             answer = response.get("answer")
-            if not isinstance(answer, str) or not answer.strip():
+            sources = response.get("sources", [])
+            if not isinstance(answer, str) or not answer.strip() or not isinstance(sources, list):
                 raise ValueError("Invalid answer")
         except Exception:
             # Do not log questions, answers, tokens, or upstream exception contents.
             app.logger.warning("The answer service could not complete a request.")
-            return plain_text("The answer service is unavailable. Please try again later.", 503)
+            return error("The answer service is unavailable. Please try again later.", 503)
 
-        return plain_text(answer)
+        return json_response({"answer": answer, "sources": sources})
 
     @app.errorhandler(413)
     def request_too_large(_error):
-        return plain_text("The request is too large.", 413)
+        return error("The request is too large.", 413)
 
     return app
 
