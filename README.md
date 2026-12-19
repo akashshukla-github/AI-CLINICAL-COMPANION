@@ -1,53 +1,50 @@
+<div align="center">
+
 # AI Clinical Companion
 
-**An educational medical reference assistant powered by retrieval-augmented generation.**
+**Medical reference question answering with retrieval-augmented generation**
 
-B.Tech capstone team project · Python · Flask · LangChain · Pinecone · Hugging Face
+B.Tech team capstone · Artificial Intelligence and Data Science · SATI Vidisha
 
-AI Clinical Companion explores how a language model can answer general medical-information questions by retrieving passages from reference documents and using them as context for generation. The application combines semantic search with a conversational language model and a responsive web interface.
+**[Try the reference desk in Colab](https://colab.research.google.com/github/akashshukla-github/AI-CLINICAL-COMPANION/blob/main/Reference_Desk.ipynb)** &nbsp; · &nbsp; **[Download the browser app](https://github.com/akashshukla-github/AI-CLINICAL-COMPANION/raw/refs/heads/main/docs/Ask.html)** &nbsp; · &nbsp; **[Project report (PDF)](docs/Project_Report.pdf)** &nbsp; · &nbsp; **[Run the full app](#getting-started)**
 
-> **Educational prototype, not a clinical product.** This project has not been clinically validated. Do not use it for diagnosis, treatment, emergency decisions, or identifiable patient information. Generated answers can be incomplete or wrong.
+</div>
 
-## Interface preview
+## Where do I type a question?
 
-[![Desktop interface preview](docs/chat-preview.png)](docs/chat-preview.png)
+**Try it now.** Open Colab above and run the single cell, or save [Ask.html](docs/Ask.html) and open it in a browser. In **Ask a general question**, type **What carries oxygen in blood?** and press **Find answer**. The matching note links to [MedlinePlus](https://medlineplus.gov/blood.html). Try **Who won the football match?** to see how the desk handles an unrelated question.
 
-*Actual locally rendered homepage. No live medical answer was generated for this preview.* · [Mobile preview](docs/chat-mobile.png)
+| Edition | How it answers | What you need |
+| --- | --- | --- |
+| Reference desk | Searches eight notes on blood and immunity by keyword and displays their sources | A browser |
+| Full Flask app | Retrieves three PDF passages with MiniLM and Pinecone, then asks Llama 3.1 to compose an answer | Python, indexed PDFs and two service credentials |
 
-## Project overview
+[![Full Flask application with the question box and Send question button at the bottom](docs/chat-preview.png)](docs/chat-preview.png)
 
-The project has two pipelines:
+**Figure 1.** In the full app, choose a sample or type in the **bottom text box** and select **Send question**. The screenshot shows the actual local homepage. [View mobile layout](docs/chat-mobile.png).
 
-- **Knowledge base:** load authorized PDFs, split text into overlapping chunks, generate sentence embeddings and store them in Pinecone.
-- **Question answering:** embed a question, retrieve three similar passages, supply the context to Llama 3.1 through Hugging Face, and display the generated answer.
+> Educational use only. Use fictional questions. Neither edition is clinically validated or suitable for diagnosis, treatment or emergencies.
 
-### Architecture
+## From a question to an answer
 
-```mermaid
-flowchart LR
-    subgraph I["Offline document indexing"]
-        A[Authorized medical PDFs] --> B[Load and chunk]
-        B --> C[MiniLM embeddings]
-        C --> D[(Pinecone)]
-    end
-    subgraph Q["Online question answering"]
-        E[Flask chat UI] --> F[Embed question]
-        F --> G[Retrieve top 3 passages]
-        D --> G
-        G --> H[Context + question]
-        H --> J[Llama 3.1 8B Instruct]
-        J --> K[Answer]
-        K --> E
-    end
-```
+A reader may ask about oxygen transport without knowing the term *red blood cell*. The capstone explores how to find related passages even when the question and reference use different words. The model receives the retrieved passages with each question. Its weights stay fixed.
 
-## Features
+![Two paths showing PDF ingestion and retrieval for a question](docs/figure1.png)
 
-- Document-based retrieval-augmented generation with semantic similarity search.
-- A responsive chat interface with example questions, clear-chat control, input limits and a loading indicator.
-- Lazy initialization of external services, graceful error responses and safe plain-text rendering.
-- Educational-scope prompt instructions and visible limitations.
-- Offline Flask route tests with simulated AI services.
+**Figure 2.** During indexing, the encoder represents each passage with 384 numbers. At query time, it represents the question in the same space. The three closest passages supply context for generation.
+
+![Three overlapping text windows with repeated ends shaded](docs/figure2.png)
+
+**Figure 3.** With a 500-character window and 20 characters of overlap, an idealized second chunk begins at character 480. The actual splitter respects text boundaries, so overlaps can vary.
+
+## What we tested
+
+| Check | Result | What it establishes |
+| --- | --- | --- |
+| Flask test client | 9 / 9 passed | Input handling, response format, initialization and recovery with a simulated chain |
+| Browser topic lookup | 8 / 8 matched | Every topic title retrieves its own note |
+| Unrelated query | No match | A question about football returns no reference |
+| Live Pinecone and Llama | Unverified | No retrieval accuracy or medical performance claim |
 
 ## Technical stack
 
@@ -132,7 +129,8 @@ AI-CLINICAL-COMPANION/
 │   └── prompt.py         # Educational-scope system prompt
 ├── templates/chat.html   # Responsive chat interface
 ├── static/               # Styling and browser interaction
-├── docs/                 # Actual desktop and mobile interface previews
+├── docs/                 # Browser app, report, diagrams and previews
+├── Reference_Desk.ipynb   # Single-cell Colab launcher
 ├── research/             # Original experiments
 ├── data/                 # Reference documents
 ├── tests/                # Offline HTTP tests
@@ -147,7 +145,9 @@ AI-CLINICAL-COMPANION/
 - External services process questions or embeddings. Do not enter private, identifying or patient data. No audited privacy controls or production authentication are provided.
 - Clinical accuracy, generalization, retrieval quality, and live service compatibility have not been established.
 
-## Acknowledgments
+## Help and credits
+
+For setup problems, [open an issue](https://github.com/akashshukla-github/AI-CLINICAL-COMPANION/issues) with the command, Python version and a sanitized error. Leave out tokens and medical information.
 
 This is a **B.Tech team capstone**. See the repository commit history for contributors. The original README referenced the [medical chatbot tutorial repository](https://github.com/entbappy/Build-a-Complete-Medical-Chatbot-with-LLMs-LangChain-Pinecone-Flask-AWS), whose contribution is acknowledged here.
 
