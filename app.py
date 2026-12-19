@@ -1,79 +1,93 @@
-from flask import Flask, render_template, jsonify, request
-from src.helper import download_embeddings
+"""Flask interface for the capstone's original RAG pipeline."""
 
-from langchain_pinecone import PineconeVectorStore
-
-from  langchain_huggingface import HuggingFaceEmbeddings      #
-from langchain_huggingface import HuggingFaceEndpoint, ChatHuggingFace
-
-from langchain_classic.chains import create_retrieval_chain
-from langchain_classic.chains.combine_documents import create_stuff_documents_chain
-from langchain_core.prompts import ChatPromptTemplate
+import os
+from threading import Lock
 
 from dotenv import load_dotenv
-from src.prompt import *
-import os
+from flask import Flask, Response, render_template, request
 
-load_dotenv()
-
-app = Flask(__name__)
-
-PINECONE_API_KEY = os.getenv("PINECONE_API_KEY")
-HF_TOKEN = os.getenv("HF_TOKEN")
-
-os.environ["PINECONE_API_KEY"] = PINECONE_API_KEY            # type: ignore      
-os.environ["HF_TOKEN"] = HF_TOKEN                # type: ignore
+MAX_QUESTION_LENGTH = 2000
 
 
-embedding = download_embeddings()
+def build_rag_chain():
+    """Initialize the original embedding, Pinecone and Llama pipeline."""
+    load_dotenv()
+    missing = [name for name in ("PINECONE_API_KEY", "HF_TOKEN") if not os.getenv(name)]
+    if missing:
+        raise RuntimeError("Missing configuration: " + ", ".join(missing))
 
-index_name = "medical-chatbot"
-docsearch = PineconeVectorStore.from_existing_index(
-    index_name=index_name,
-    embedding=embedding
-)            # type: ignore
+    from langchain_classic.chains import create_retrieval_chain
+    from langchain_classic.chains.combine_documents import create_stuff_documents_chain
+    from langchain_core.prompts import ChatPromptTemplate
+    from langchain_huggingface import ChatHuggingFace, HuggingFaceEndpoint
+    from langchain_pinecone import PineconeVectorStore
+    from src.helper import download_embeddings
+    from src.prompt import system_prompt
 
-
-retriever = docsearch.as_retriever(search_type="similarity", search_kwargs={"k":3})
-
-model_id = "meta-llama/Llama-3.1-8B-Instruct"
-
-llm_engine = HuggingFaceEndpoint(
-    repo_id=model_id,
-    task="conversational", 
-    huggingfacehub_api_token=os.getenv("HF_TOKEN"),
-    temperature=0.3,
-    max_new_tokens=512
-) # type: ignore
-
-chatModel = ChatHuggingFace(llm=llm_engine)
-
-prompt = ChatPromptTemplate.from_messages(
-    [
-        ("system", system_prompt),
-        ("human", "{input}"),
-    ]
-)
-
-
-question_answer_chain = create_stuff_documents_chain(chatModel, prompt)
-rag_chain = create_retrieval_chain(retriever, question_answer_chain)
-
-
-@app.route("/get", methods=["GET", "POST"])
-def chat():
-    msg = request.form["msg"]
-    input = msg
-    print(input)
-    response = rag_chain.invoke({"input": msg})
-    print("Response : ", response["answer"])
-    return str(response["answer"])
+    docsearch = PineconeVectorStore.from_existing_index(
+        index_name="medical-chatbot", embedding=download_embeddings()
+    )
+    retriever = docsearch.as_retriever(search_type="similarity", search_kwargs={"k": 3})
+    endpoint = HuggingFaceEndpoint(
+        repo_id="meta-llama/Llama-3.1-8B-Instruct",
+        task="conversational",
+        huggingfacehub_api_token=os.getenv("HF_TOKEN"),
+        temperature=0.3,
+        max_new_tokens=512,
+    )
+    chat_model = ChatHuggingFace(llm=endpoint)
+    prompt = ChatPromptTemplate.from_messages(
+        [("system", system_prompt), ("human", "{input}")]
+    )
+    qa = create_stuff_documents_chain(chat_model, prompt)
+    return create_retrieval_chain(retriever, qa)
 
 
-@app.route("/")             # type: ignore
-def index():
-    return render_template('chat.html')
+def create_app(chain_factory=build_rag_chain):
+    app = Flask(__name__)
+    app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
+    chain = None
+    lock = Lock()
+
+    def answer_text(message, status=200):
+        return Response(message, status=status, mimetype="text/plain",
+                        headers={"Cache-Control": "no-store"})
+
+    @app.get("/")
+    def index():
+        return render_template("chat.html", max_question_length=MAX_QUESTION_LENGTH)
+
+    @app.post("/get")
+    def chat():
+        nonlocal chain
+        question = request.form.get("msg", "").strip()
+        if not question:
+            return answer_text("Please enter a question.", 400)
+        if len(question) > MAX_QUESTION_LENGTH:
+            return answer_text("Please limit your question to 2,000 characters.", 400)
+
+        try:
+            with lock:
+                if chain is None:
+                    chain = chain_factory()
+            result = chain.invoke({"input": question})
+            answer = result.get("answer")
+            if not isinstance(answer, str) or not answer.strip():
+                raise ValueError("Empty answer")
+        except Exception:
+            # Avoid logging private health text or credential-bearing errors.
+            app.logger.warning("The answer service could not complete a request.")
+            return answer_text("The answer service is temporarily unavailable. Please try again later.", 503)
+        return answer_text(answer)
+
+    @app.errorhandler(413)
+    def oversized(_error):
+        return answer_text("The request is too large.", 413)
+
+    return app
 
 
-if __name__ == '__main__':
-    app.run(host="0.0.0.0", port= 8080, debug= True)
+app = create_app()
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=8080, debug=False)
